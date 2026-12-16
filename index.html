@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Öğrenci Takip</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0d6b68">
+<style>
+:root{color-scheme:light;--bg:#eef3f2;--card:#fff;--ink:#14302f;--mut:#5b7371;--line:#cfdcda;--acc:#0d6b68;--on:#fff;--ok:#1f7a3d;--no:#b3362b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1c1c;--card:#172828;--ink:#e3efed;--mut:#93adaa;--line:#2c4443;--acc:#5cc4bd;--on:#08201f;--ok:#62c985;--no:#f08a7f}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1c1c;--card:#172828;--ink:#e3efed;--mut:#93adaa;--line:#2c4443;--acc:#5cc4bd;--on:#08201f;--ok:#62c985;--no:#f08a7f}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:var(--bg)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:auto;padding:12px 12px 40px}
+h1{font-size:1.35rem;margin:0}h2{font-size:1.05rem;margin:12px 0 6px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:6px 10px}
+button{cursor:pointer}button.p{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}
+button[aria-pressed="true"]{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.row{display:flex;gap:6px;align-items:center;margin:8px 0}.row>.g{flex:1;text-align:center;font-weight:700;text-transform:capitalize}
+.tabs button{flex:1;padding:6px 2px;font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:8px 0}
+.top{display:flex;justify-content:space-between;gap:8px;font-weight:800}
+.mut{color:var(--mut);font-size:.88rem}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal .h{text-align:center;font-size:.75rem;color:var(--mut);font-weight:700}
+.cal button{min-height:50px;padding:2px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;gap:2px}
+.cal button small{height:14px;font-size:.72rem;color:var(--acc)}
+.cal button[aria-pressed="true"] small{color:var(--on)}
+.cal .today{border:2px solid var(--acc)}
+.st{display:grid;grid-template-columns:1fr 1fr 1fr 46px;gap:4px;margin-top:6px}
+.st .ok[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.st .no[aria-pressed="true"]{background:var(--no);border-color:var(--no);color:var(--card)}
+.hrs{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:6px 0}
+form input,form select{width:100%;margin:4px 0}
+.chk{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chk button{flex:1;min-width:42px}
+.pay{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--line)}
+.del{color:var(--no)}
+.big{font-size:1.05rem;font-weight:800}
+label.i{display:flex;gap:8px;align-items:center;margin:6px 0}label.i input{width:auto;min-height:0;margin:0}label.i input[type="time"]{flex:1;min-height:44px}
+</style></head>
+<body><main id="app"></main>
+<script>
+const DAYS=["Pzt","Sal","Çar","Per","Cum","Cmt","Paz"],K="ogrenci-takip";
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const tl=n=>n.toLocaleString("tr-TR")+" ₺";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const wd=k=>(new Date(k+"T00:00:00").getDay()+6)%7;
+let S={students:{},theme:"system"};
+try{const j=JSON.parse(localStorage.getItem(K)||"null");if(j)S=Object.assign(S,j.state||j)}catch(e){}
+const U={tab:"cal",off:0,mode:"month",sel:iso(new Date()),edit:null,hour:null,conf:null,msg:"",err:""};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify({state:{students:S.students,theme:S.theme},version:0}))}catch(e){}};
+const norm=r=>({name:r?.name||"",time:r?.time||"",type:r?.type==="aylik"?"aylik":"ders",fee:+r?.fee||0,days:Array.isArray(r?.days)?r.days:[],att:{...r?.att},times:{...r?.times},ex:{...r?.ex},pay:Array.isArray(r?.pay)?r.pay:[]});
+const list=()=>Object.entries(S.students).map(([id,s])=>[id,norm(s)]).sort((a,b)=>a[1].name.localeCompare(b[1].name,"tr"));
+const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+function timeOf(s,k){if(has(s.ex,k))return s.ex[k]??null;const w=wd(k);if(s.days.includes(w))return s.times[w]??s.time??"";if(has(s.att,k))return s.time||"";return null}
+function range(mode,off){const n=new Date();let st,len;if(mode==="week"){st=new Date(n.getFullYear(),n.getMonth(),n.getDate()-((n.getDay()+6)%7)+off*7);len=7}else{st=new Date(n.getFullYear(),n.getMonth()+off,1);len=new Date(st.getFullYear(),st.getMonth()+1,0).getDate()}return Array.from({length:len},(_,i)=>new Date(st.getFullYear(),st.getMonth(),st.getDate()+i))}
+function calc(s,days,mode){const came=days.filter(x=>[1,2].includes(s.att[iso(x)])),miss=days.filter(x=>s.att[iso(x)]===0);const fee=s.type==="ders"?came.filter(x=>s.att[iso(x)]===1).length*s.fee:mode==="month"?s.fee:null;return{came,miss,fee}}
+const paid=s=>s.pay.reduce((t,p)=>t+p.n,0);
+function due(id,s){if(s.type==="ders")return Object.values(s.att).filter(v=>v===1).length*s.fee;const c=iso(new Date(Number(id.slice(1))||Date.now()));const f=[c,...Object.keys(s.att)].sort()[0],n=new Date();return Math.max(1,(n.getFullYear()-+f.slice(0,4))*12+n.getMonth()+2-+f.slice(5,7))*s.fee}
+const patch=(id,fn)=>{if(!S.students[id])return;S.students[id]=fn(norm(S.students[id]));save()};
+const title=(d,m)=>m==="week"?d[0].toLocaleDateString("tr-TR",{day:"numeric",month:"short"})+" – "+d[6].toLocaleDateString("tr-TR",{day:"numeric",month:"short"}):d[0].toLocaleDateString("tr-TR",{month:"long",year:"numeric"});
+const nav=(t)=>`<div class="row"><button data-a="sh" data-v="-1" aria-label="Önceki">‹</button><div class="g">${t}</div><button data-a="sh" data-v="1" aria-label="Sonraki">›</button></div>`;
+function vCal(){
+  const L=list(),days=range("month",U.off),lead=wd(iso(days[0])),today=iso(new Date());
+  let h=nav(title(days,"month"))+'<div class="cal">'+DAYS.map(d=>`<div class="h">${d}</div>`).join("")+"<span></span>".repeat(lead);
+  for(const d of days){const k=iso(d),c=L.filter(([,s])=>timeOf(s,k)!==null).length;h+=`<button data-a="sel" data-v="${k}" aria-pressed="${k===U.sel}" class="${k===today?"today":""}">${d.getDate()}<small>${c||""}</small></button>`}
+  h+="</div><h2>"+new Date(U.sel+"T00:00:00").toLocaleDateString("tr-TR",{day:"numeric",month:"long",weekday:"long"})+"</h2>";
+  if(!L.length)return h+'<div class="card">Henüz öğrenci yok. Önce “Öğrenciler” sekmesinden ekleyin.</div>';
+  const sc=L.map(([id,s])=>({id,s,t:timeOf(s,U.sel)})).filter(x=>x.t!==null).sort((a,b)=>a.t.localeCompare(b.t));
+  const free=L.filter(([,s])=>timeOf(s,U.sel)===null);
+  if(!sc.length)h+='<p class="mut">Bu gün için ders yok.</p>';
+  const g={};sc.forEach(x=>(g[x.t.slice(0,2)]??=[]).push(x));
+  for(const k of Object.keys(g).sort()){h+=`<div class="card"><div class="top">${k?k+":00":"Saatsiz"}</div>`;
+    for(const{id,s,t}of g[k]){const a=s.att[U.sel];h+=`<div style="margin-top:8px"><b>${esc(s.name)}</b><div class="mut">${t||"Saat yok"}${a===1&&s.type==="ders"?" · "+tl(s.fee):""}</div><div class="st">
+    <button class="ok" data-a="stat" data-id="${id}" data-v="1" aria-pressed="${a===1}">Geldi</button>
+    <button class="no" data-a="stat" data-id="${id}" data-v="0" aria-pressed="${a===0}">Gelmedi</button>
+    <button data-a="stat" data-id="${id}" data-v="2" aria-pressed="${a===2}">Anlık</button>
+    <button class="del" data-a="clr" data-id="${id}" aria-label="Dersi kaldır">${U.conf==="c"+id?"?":"✕"}</button></div></div>`}
+    h+="</div>"}
+  if(free.length){h+='<div class="card"><div class="top">Saate ekle</div><p class="mut">Bu günde olmayan öğrenciyi bir saate yazın.</p><div class="hrs">'+Array.from({length:14},(_,i)=>String(i+8).padStart(2,"0")).map(x=>`<button data-a="hr" data-v="${x}" aria-pressed="${U.hour===x}">${x}</button>`).join("")+"</div>";
+    if(U.hour)h+=`<form data-f="lesson"><select name="id">${free.map(([id,s])=>`<option value="${id}">${esc(s.name)}</option>`).join("")}</select><input name="time" type="time" value="${U.hour}:00" required><label class="i"><input name="weekly" type="checkbox"> Her hafta tekrarla</label><button class="p" style="width:100%">Takvime yaz</button></form>`;
+    h+="</div>"}
+  return h}
+function vRep(){
+  const L=list(),d=range(U.mode,U.off);
+  let h=`<div class="row tabs"><button data-a="mode" data-v="week" aria-pressed="${U.mode==="week"}">Haftalık</button><button data-a="mode" data-v="month" aria-pressed="${U.mode==="month"}">Aylık</button></div>`+nav(title(d,U.mode));
+  if(!L.length)return h+'<div class="card">Henüz öğrenci yok.</div>';
+  let tot=0;
+  for(const[,s]of L){const r=calc(s,d,U.mode);if(r.fee)tot+=r.fee;h+=`<div class="card"><div class="top"><span>${esc(s.name)}</span><span>${r.fee===null?"—":tl(r.fee)}</span></div><div class="mut">Geldi: <b>${r.came.length}</b> · Gelmedi: <b>${r.miss.length}</b>${s.type==="aylik"?" · Aylık ücret":""}</div></div>`}
+  return h+`<div class="card top"><span>Toplam ücret</span><span>${tl(tot)}</span></div>`}
+function vPay(){
+  const L=list();if(!L.length)return'<div class="card">Henüz öğrenci yok.</div>';
+  let h="",T=[0,0];
+  for(const[id,s]of L){const d=due(id,s),p=paid(s);T[0]+=d;T[1]+=p;
+    h+=`<div class="card"><div class="top"><span>${esc(s.name)}</span><span style="color:${d-p>0?"var(--no)":"var(--ok)"}">${d-p>0?"Kalan "+tl(d-p):d-p<0?"Fazla "+tl(p-d):"Tamam"}</span></div><div class="mut">Ücret ${s.type==="ders"?Object.values(s.att).filter(v=>v===1).length+" ders × "+tl(s.fee)+" = ":""}${tl(d)} · Ödenen ${tl(p)}</div>
+    <form data-f="pay" data-id="${id}" class="row"><input name="n" type="number" min="1" step="any" inputmode="decimal" placeholder="Tutar ₺" required style="flex:1;margin:0"><input name="d" type="date" value="${iso(new Date())}" required style="flex:1;margin:0"><button class="p">Ekle</button></form>`+
+    s.pay.slice().sort((a,b)=>b.t-a.t).map(x=>`<div class="pay"><span>${new Date(x.d+"T00:00:00").toLocaleDateString("tr-TR")} · ${tl(x.n)}</span><button class="del" data-a="rmpay" data-id="${id}" data-v="${x.t}">${U.conf==="p"+x.t?"Emin misiniz?":"Sil"}</button></div>`).join("")+"</div>"}
+  return h+`<div class="card top"><span>Toplam kalan</span><span>${tl(T[0]-T[1])}</span></div>`}
+function vStu(){
+  const e=U.edit,s=draft,L=list();
+  let h=e?`<form class="card" data-f="stu"><b>${e==="new"?"Yeni öğrenci":"Öğrenciyi düzenle"}</b>${U.err?`<p class="mut" style="color:var(--no)">${esc(U.err)}</p>`:""}<input name="name" placeholder="Ad soyad" value="${esc(s.name)}" required><select name="type"><option value="ders"${s.type==="ders"?" selected":""}>Ders başına ücret</option><option value="aylik"${s.type==="aylik"?" selected":""}>Aylık sabit ücret</option></select><input name="fee" type="number" min="0" step="any" inputmode="decimal" placeholder="Ücret ₺" value="${s.fee||""}" required><div class="mut">Ders günleri (her gün için ayrı saat girebilirsiniz)</div><div class="chk">${DAYS.map((d,i)=>`<button type="button" data-a="day" data-v="${i}" aria-pressed="${s.days.includes(i)}">${d}</button>`).join("")}</div>${s.days.slice().sort().map(i=>`<label class="i">${DAYS[i]} saati <input name="t${i}" type="time" value="${s.times[i]||""}" required></label>`).join("")}<div class="row"><button class="p" style="flex:1">Kaydet</button><button type="button" data-a="cancel">Vazgeç</button></div></form>`:'<button class="p" style="width:100%" data-a="new">+ Öğrenci ekle</button>';
+  for(const[id,x]of L)h+=`<div class="card"><div class="top"><span>${esc(x.name)}</span><span>${tl(x.fee)}${x.type==="aylik"?" / ay":""}</span></div><div class="mut">${x.days.map(d=>DAYS[d]).join(", ")||"Gün seçilmedi"}${x.time?" · "+x.time:""}</div><div class="row"><button data-a="edit" data-id="${id}" style="flex:1">Düzenle</button><button class="del" data-a="rm" data-id="${id}" style="flex:1">${U.conf==="s"+id?"Emin misiniz?":"Sil"}</button></div></div>`;
+  h+=`<div class="card"><div class="top">Excel ve yedek</div><p class="mut">Veriler bu cihazda saklanır. Telefon ve tablet ayrı çalışır; birinden yedek alıp diğerine yükleyebilirsiniz.</p><div class="row"><button data-a="xl" style="flex:1">Excel indir</button><button data-a="bk" style="flex:1">Yedek al</button></div><label class="mut">Yedeği geri yükle<input type="file" accept=".json,application/json" id="rs"></label><p class="mut" id="msg">${esc(U.msg)}</p></div>`;
+  return h}
+function render(){
+  document.documentElement.dataset.theme=S.theme==="system"?"":S.theme;
+  const T=[["cal","Takvim"],["rep","Rapor"],["pay","Ödeme"],["stu","Öğrenciler"]];
+  document.getElementById("app").innerHTML=`<div class="row"><h1 style="flex:1">Öğrenci Takip</h1><button data-a="theme" aria-label="Tema">◐</button></div><div class="row tabs">${T.map(([k,v])=>`<button data-a="tab" data-v="${k}" aria-pressed="${U.tab===k}">${v}</button>`).join("")}</div>`+{cal:vCal,rep:vRep,pay:vPay,stu:vStu}[U.tab]();
+  const r=document.getElementById("rs");if(r)r.onchange=restore}
+let draft={name:"",type:"ders",fee:0,days:[],times:{}};
+function readDraft(){const f=document.querySelector('form[data-f="stu"]');if(!f)return;const d=new FormData(f);draft.name=d.get("name")||"";draft.type=d.get("type")||"ders";draft.fee=+d.get("fee")||0;draft.days.forEach(i=>{const t=d.get("t"+i);if(t!==null)draft.times[i]=t})}
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,v=b.dataset.v,id=b.dataset.id;
+  const ask=key=>{if(U.conf===key){U.conf=null;return true}U.conf=key;return false};
+  if(a!=="clr"&&a!=="rmpay"&&a!=="rm")U.conf=null;
+  if(a==="tab"){U.tab=v;U.off=0;U.edit=null;U.sel=iso(new Date());U.hour=null}
+  else if(a==="sh"){U.off+=+v;U.hour=null;if(U.tab==="cal"){const n=new Date();U.sel=U.off===0?iso(n):iso(new Date(n.getFullYear(),n.getMonth()+U.off,1))}}
+  else if(a==="mode"){U.mode=v;U.off=0}
+  else if(a==="sel"){U.sel=v;U.hour=null}
+  else if(a==="hr")U.hour=U.hour===v?null:v;
+  else if(a==="stat")patch(id,s=>{const att={...s.att};if(att[U.sel]===+v){delete att[U.sel];return{...s,att}}return{...s,att:{...att,[U.sel]:+v},ex:{...s.ex,[U.sel]:timeOf(s,U.sel)??s.time??""}}});
+  else if(a==="clr"){if(ask("c"+id))patch(id,s=>{const att={...s.att};delete att[U.sel];return{...s,att,ex:{...s.ex,[U.sel]:null}}})}
+  else if(a==="rmpay"){if(ask("p"+v))patch(id,s=>({...s,pay:s.pay.filter(p=>p.t!==+v)}))}
+  else if(a==="rm"){if(ask("s"+id)){delete S.students[id];save()}}
+  else if(a==="new"){U.edit="new";U.err="";draft={name:"",type:"ders",fee:0,days:[],times:{}}}
+  else if(a==="edit"){const s=norm(S.students[id]);U.edit=id;U.err="";draft={name:s.name,type:s.type,fee:s.fee,days:[...s.days],times:Object.fromEntries(s.days.map(d=>[d,s.times[d]??s.time??""]))}}
+  else if(a==="cancel")U.edit=null;
+  else if(a==="day"){readDraft();const n=+v;draft.days=draft.days.includes(n)?draft.days.filter(x=>x!==n):[...draft.days,n]}
+  else if(a==="theme"){const dk=S.theme==="system"?matchMedia("(prefers-color-scheme: dark)").matches:S.theme==="dark";S.theme=dk?"light":"dark";save()}
+  else if(a==="xl")return xl();
+  else if(a==="bk")return bk();
+  render()});
+document.addEventListener("submit",ev=>{
+  const f=ev.target.dataset.f;if(!f)return;ev.preventDefault();const d=new FormData(ev.target);
+  if(f==="lesson"){const id=d.get("id"),t=d.get("time"),w=wd(U.sel);patch(id,s=>d.get("weekly")?{...s,days:s.days.includes(w)?s.days:[...s.days,w].sort(),times:{...s.times,[w]:t},ex:Object.fromEntries(Object.entries(s.ex).filter(([k])=>k!==U.sel))}:{...s,ex:{...s.ex,[U.sel]:t}});U.hour=null}
+  if(f==="pay"){const id=ev.target.dataset.id;patch(id,s=>({...s,pay:[...s.pay,{t:Date.now(),d:d.get("d"),n:+d.get("n")}]}))}
+  if(f==="stu"){readDraft();const id=U.edit==="new"?"s"+Date.now():U.edit,p=U.edit==="new"?null:norm(S.students[id]),name=draft.name.trim(),days=[...draft.days].sort(),times={};days.forEach(i=>times[i]=draft.times[i]||"");if(list().some(([k,x])=>k!==id&&x.name.trim().toLocaleLowerCase("tr")===name.toLocaleLowerCase("tr"))){U.err="Bu isimde bir öğrenci zaten var. Aynı öğrenciyi farklı gün ve saatlere yazmak için onu düzenleyin, böylece tek hesapta kalır.";return render()}
+    S.students[id]={name,time:times[days[0]]||"",type:draft.type,fee:draft.fee,days,att:p?.att||{},times,ex:p?.ex||{},pay:p?.pay||[]};save();U.edit=null;U.err=""}
+  render()});
+function getXLSX(){return new Promise((res,rej)=>{if(window.XLSX)return res(window.XLSX);const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=()=>res(window.XLSX);s.onerror=rej;document.head.appendChild(s)})}
+async function dl(name,data){const u=URL.createObjectURL(new Blob([data])),l=document.createElement("a");l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);U.msg="Dosya indirildi: "+name;render()}
+async function xl(){try{const X=await getXLSX(),L=list(),wb=X.utils.book_new(),mo=range("month",0),wk=range("week",0);
+  const rows=[["Öğrenci","Toplam gelme","Gelmeme","Bu hafta (₺)","Bu ay (₺)","Toplam ücret (₺)","Ödenen (₺)","Kalan (₺)"]];
+  for(const[id,s]of L){const v=Object.values(s.att),t=due(id,s);rows.push([s.name,v.filter(x=>x===1||x===2).length,v.filter(x=>x===0).length,calc(s,wk,"week").fee??"",calc(s,mo,"month").fee??"",t,paid(s),t-paid(s)])}
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),"Özet");
+  const det=[["Öğrenci","Tarih","Durum"]];for(const[,s]of L)for(const k of Object.keys(s.att).sort())det.push([s.name,k,["Gelmedi","Geldi","Anlık"][s.att[k]]]);
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(det),"Devam");
+  await dl("ogrenci-takip.xlsx",new Uint8Array(X.write(wb,{bookType:"xlsx",type:"array"})))}catch(e){U.msg="Excel hazırlanamadı. İnternet bağlantısını kontrol edin.";render()}}
+function bk(){dl("ogrenci-takip-yedek.json",new TextEncoder().encode(JSON.stringify({students:S.students})))}
+function restore(e){const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t);if(!j.students)throw 0;S.students=j.students;save();U.msg="Yedek yüklendi.";render()}catch(x){U.msg="Dosya okunamadı.";render()}})}
+render();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script></body></html>
